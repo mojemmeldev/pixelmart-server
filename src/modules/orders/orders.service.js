@@ -298,6 +298,16 @@ const retrieveSession = async (stripe, sessionId) => {
   }
 };
 
+/** Guards against finalizing an order whose Stripe session amount/currency drifted. */
+const assertSessionMatchesOrder = (session, order) => {
+  if (session?.amount_total != null && session.amount_total !== order.total) {
+    throw ApiError.conflict('Payment amount does not match this order.', 'SESSION_AMOUNT_MISMATCH');
+  }
+  if (session?.currency && session.currency.toLowerCase() !== String(order.currency || 'usd').toLowerCase()) {
+    throw ApiError.conflict('Payment currency does not match this order.', 'SESSION_CURRENCY_MISMATCH');
+  }
+};
+
 /** Called by the success page. Verifies the session with Stripe and finalizes the order. */
 export const verifyPayment = async (user, { sessionId }) => {
   const order = await Order.findOne({ stripeSessionId: sessionId, buyerId: user.id });
@@ -314,6 +324,7 @@ export const verifyPayment = async (user, { sessionId }) => {
   if (session.metadata?.orderId && session.metadata.orderId !== String(order._id)) {
     throw ApiError.forbidden('This payment session does not belong to your order.', 'SESSION_MISMATCH');
   }
+  assertSessionMatchesOrder(session, order);
 
   if (session.payment_status === 'paid') {
     const paid = await finalizeOrder(order._id, { session, via: 'verify' });
@@ -353,6 +364,15 @@ export const handleStripeEvent = async (event) => {
   const session = event?.data?.object;
   const orderId = session?.metadata?.orderId;
   if (!orderId || !mongoose.isValidObjectId(orderId)) return;
+
+  const isPaidEvent =
+    (event.type === 'checkout.session.completed' && session.payment_status === 'paid') ||
+    event.type === 'checkout.session.async_payment_succeeded';
+  if (isPaidEvent) {
+    const order = await Order.findById(orderId).select('total currency').lean();
+    if (!order) return;
+    assertSessionMatchesOrder(session, order);
+  }
 
   switch (event.type) {
     case 'checkout.session.completed':
