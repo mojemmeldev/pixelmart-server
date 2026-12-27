@@ -90,19 +90,32 @@ reviewRouter.get(
     ]);
 
     const reviewedIds = new Set(reviewed.map((review) => String(review.productId)));
+
+    // Fetch approved products in batch so only purchasable, available products appear as eligible for review.
+    const allProductIds = paidOrders.reduce(
+      (acc, order) => acc.concat(order.items.map((item) => String(item.productId))),
+      []
+    );
+    const uniqueProductIds = [...new Set(allProductIds)];
+    const products = await Product.find({ _id: { $in: uniqueProductIds }, status: PRODUCT_STATUS.APPROVED })
+      .select("_id name slug")
+      .lean();
+    const approvedProductIds = new Set(products.map((p) => String(p._id)));
+
     const seen = new Set();
     const eligible = [];
 
     for (const order of paidOrders) {
       for (const item of order.items) {
         const productId = String(item.productId);
-        if (seen.has(productId) || reviewedIds.has(productId)) continue;
+        // Only show products that are approved, not yet reviewed by this buyer, and not already seen.
+        if (seen.has(productId) || reviewedIds.has(productId) || !approvedProductIds.has(productId)) continue;
         seen.add(productId);
         eligible.push({
           productId,
           name: item.name,
           slug: item.slug,
-          thumbnail: item.thumbnail || '',
+          thumbnail: item.thumbnail || "",
           orderId: String(order._id),
           orderNumber: order.orderNumber,
           paidAt: order.paidAt,
