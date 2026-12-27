@@ -53,14 +53,76 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
 });
 
-// Production must supply an explicit high-entropy signing secret; the dev fallback
-// is derived from non-secret configuration and is not suitable for real downloads.
+const isLoopbackOrigin = (value) => {
+  try {
+    const { hostname } = new URL(value);
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  } catch {
+    return false;
+  }
+};
+
+const isValidHttpOrigin = (value) => {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.origin === value.replace(/\/$/, '') &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+};
+
+// Production must supply explicit, valid configuration instead of safe local defaults:
+// a predictable signing secret or localhost JWKS/CORS origin breaks deployed auth and downloads.
 const envSchemaWithProdChecks = envSchema.superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production' && (!data.FILE_SIGNING_SECRET || data.FILE_SIGNING_SECRET.length < 32)) {
     ctx.addIssue({
       code: 'custom',
       path: ['FILE_SIGNING_SECRET'],
       message: 'FILE_SIGNING_SECRET (>=32 chars) is required in production',
+    });
+  }
+
+  if (!/^mongodb(\+srv)?:\/\//.test(data.MONGODB_URI)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MONGODB_URI'],
+      message: 'MONGODB_URI must start with mongodb:// or mongodb+srv://',
+    });
+  }
+
+  if (!isValidHttpOrigin(data.BETTER_AUTH_URL)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['BETTER_AUTH_URL'],
+      message: 'BETTER_AUTH_URL must be a valid http(s) base URL without path or wildcard',
+    });
+  } else if (data.NODE_ENV === 'production' && isLoopbackOrigin(data.BETTER_AUTH_URL)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['BETTER_AUTH_URL'],
+      message: 'BETTER_AUTH_URL must point to the deployed client origin in production',
+    });
+  }
+
+  const origins = data.CLIENT_URL.split(',')
+    .map((origin) => origin.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  if (origins.length === 0 || origins.some((origin) => !isValidHttpOrigin(origin))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CLIENT_URL'],
+      message: 'CLIENT_URL must be a comma-separated list of valid http(s) origins (no wildcards or paths)',
+    });
+  } else if (data.NODE_ENV === 'production' && origins.some(isLoopbackOrigin)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CLIENT_URL'],
+      message: 'CLIENT_URL must not contain localhost/127.0.0.1 in production',
     });
   }
 });

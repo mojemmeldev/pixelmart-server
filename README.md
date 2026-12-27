@@ -191,8 +191,8 @@ See [`.env.example`](.env.example). Never commit real values.
 | --- | --- | --- | --- |
 | `NODE_ENV`, `PORT` | no | – | Runtime (defaults `development`, `5000`) |
 | `MONGODB_URI`, `MONGODB_DB_NAME` | **yes** | secret | Atlas connection string + database name |
-| `CLIENT_URL` | **yes** in prod | – | Comma-separated browser origins allowed by CORS |
-| `BETTER_AUTH_URL` | **yes** | – | Better Auth base URL; must equal the client's value (JWT `iss`/`aud`, JWKS URL) |
+| `CLIENT_URL` | **yes** in prod | – | Comma-separated valid http(s) browser origins allowed by CORS (no wildcards, paths, or loopback in production) |
+| `BETTER_AUTH_URL` | **yes** | – | Valid http(s) Better Auth base URL without path; must equal the client's value (JWT `iss`/`aud`, JWKS URL) and cannot be loopback in production |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | for payments | secret | Checkout + webhook (test mode supported) |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for uploads/downloads | secret | Images (public) + product files (private raw) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_API_VERSION` | for AI | secret (key) | Recommendations; defaults `gemini-3.1-flash-lite` → `gemini-3.5-flash`, `v1beta` |
@@ -266,7 +266,7 @@ The client and API must use the same `MONGODB_URI`, `MONGODB_DB_NAME` and `BETTE
 
 ## Production hardening included
 
-- Strict CORS allowlist (no wildcard), `trust proxy`, `helmet`, `compression`, JSON body limit `1mb`.
+- Strict CORS allowlist (no wildcard), `trust proxy`, `helmet`, `compression`, JSON body limit `1mb`; startup validates `MONGODB_URI`, `CLIENT_URL`, `BETTER_AUTH_URL` and requires explicit `FILE_SIGNING_SECRET` in production.
 - Rate limits: global (`RATE_LIMIT_MAX`/15 min), writes 180/15 min, checkout 30/15 min, uploads 60/15 min, AI 12/min; CORS preflight requests are not counted.
 - Central error handler mapping `ApiError`, Zod, Multer, Mongoose `CastError`/`DuplicateKey`/`ValidationError` to clean JSON envelopes; stack traces only in non-production.
 - Stripe webhook mounted before `express.json()` so signature verification sees the raw body.
