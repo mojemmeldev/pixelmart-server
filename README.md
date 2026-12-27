@@ -197,7 +197,7 @@ See [`.env.example`](.env.example). Never commit real values.
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for uploads/downloads | secret | Images (public) + product files (private raw) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_API_VERSION` | for AI | secret (key) | Recommendations; defaults `gemini-3.1-flash-lite` → `gemini-3.5-flash`, `v1beta` |
 | `PLATFORM_COMMISSION_RATE` | no | – | Commission kept by the platform (default `0.10`) |
-| `FILE_SIGNING_SECRET` | recommended | secret | HMAC secret for short-lived private upload/download tokens |
+| `FILE_SIGNING_SECRET` | required in production (>=32 chars), optional locally | secret | HMAC secret for short-lived private upload/download tokens; dev falls back to a local-only derived value, production refuses to boot without an explicit secret |
 | `RATE_LIMIT_MAX` | no | – | Global API requests per IP per 15 min (default `600`) |
 | `SEED_ADMIN_*`, `SEED_DEMO_PASSWORD`, `ALLOW_PROD_SEED` | legacy seed only | secret | Old destructive demo seed (not for independent local setup) |
 | `INIT_ADMIN_PASSWORD`, `INIT_SELLER_PASSWORD`, `INIT_BUYER_PASSWORD` | local init only | secret | Passwords for non-destructive independent test accounts (`npm run init:data`) |

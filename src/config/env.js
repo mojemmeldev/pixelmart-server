@@ -53,7 +53,19 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
 });
 
-const parsed = envSchema.safeParse(process.env);
+// Production must supply an explicit high-entropy signing secret; the dev fallback
+// is derived from non-secret configuration and is not suitable for real downloads.
+const envSchemaWithProdChecks = envSchema.superRefine((data, ctx) => {
+  if (data.NODE_ENV === 'production' && (!data.FILE_SIGNING_SECRET || data.FILE_SIGNING_SECRET.length < 32)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['FILE_SIGNING_SECRET'],
+      message: 'FILE_SIGNING_SECRET (>=32 chars) is required in production',
+    });
+  }
+});
+
+const parsed = envSchemaWithProdChecks.safeParse(process.env);
 
 if (!parsed.success) {
   const issues = parsed.error.issues
