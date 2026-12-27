@@ -4,7 +4,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { sendSuccess } from '../../utils/response.js';
 import { objectIdSchema, validate } from '../../middlewares/validate.js';
-import { verifyBuyer, verifyToken } from '../../middlewares/auth.js';
+import { verifyToken } from '../../middlewares/auth.js';
 import { checkoutLimiter } from '../../middlewares/rateLimit.js';
 import { Product } from '../../models/Product.js';
 import { Order } from '../../models/Order.js';
@@ -13,7 +13,9 @@ import { ORDER_STATUS, PRODUCT_STATUS } from '../../config/constants.js';
 import { createPrivateDownloadUrl, isCloudinaryEnabled } from '../../config/cloudinary.js';
 
 export const downloadRouter = Router();
-downloadRouter.use(verifyToken, verifyBuyer);
+// Any authenticated role may download a product it genuinely purchased;
+// paid-order ownership is enforced per request below.
+downloadRouter.use(verifyToken);
 
 const DOWNLOAD_TTL_SECONDS = 300;
 
@@ -45,7 +47,7 @@ downloadRouter.get(
     if (!product || !product.file?.key) {
       throw ApiError.notFound('The file for this product is unavailable. Please contact support.', 'FILE_UNAVAILABLE');
     }
-    if (product.status === PRODUCT_STATUS.PENDING || product.status === PRODUCT_STATUS.REJECTED) {
+    if (product.status !== PRODUCT_STATUS.APPROVED) {
       throw ApiError.notFound('This product is temporarily unavailable for download.', 'FILE_UNAVAILABLE');
     }
     if (!isCloudinaryEnabled()) {
