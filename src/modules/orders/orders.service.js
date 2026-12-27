@@ -99,6 +99,14 @@ export const finalizeOrder = async (orderId, { session = null, via = 'verify' } 
   const paymentIntentId =
     typeof session?.payment_intent === 'string' ? session.payment_intent : session?.payment_intent?.id || null;
 
+  // Guard against double-finalization: only update if order is still in a modifiable state.
+  const existing = await Order.findById(orderId).lean();
+  if (!existing) throw ApiError.notFound('Order not found.', 'ORDER_NOT_FOUND');
+  if (existing.status === ORDER_STATUS.PAID) {
+    // Order already finalized; return current state without overwriting.
+    return existing;
+  }
+
   const order = await Order.findOneAndUpdate(
     { _id: orderId, status: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.CANCELLED, ORDER_STATUS.FAILED] } },
     {
@@ -113,8 +121,8 @@ export const finalizeOrder = async (orderId, { session = null, via = 'verify' } 
     { new: true },
   );
 
-  // Already finalized (webhook + verify race, or a retried webhook): nothing else to do.
-  if (!order) return Order.findById(orderId).lean();
+  // Already finalized by another concurrent request (webhook + verify race, retried webhook): no-op.
+  if (!order) return existing;
 
   const gatewayRef = buildGatewayRef(session, via);
   await Payment.findOneAndUpdate(
